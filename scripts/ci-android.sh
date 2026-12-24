@@ -4,7 +4,10 @@
 # (yt-dlp/FFmpeg/Node arm64) aún no va dentro.
 # Vive fuera del workflow: los arreglos se suben sin tocar
 # .github/workflows, que exige al propietario del repo.
-set -euo pipefail
+set -uo pipefail
+exec > >(tee ci-android.log) 2>&1
+trap 'code=$?; if [ $code -ne 0 ]; then grep -iE "error|failed|exception|not found|no such" ci-android.log | head -n 8 | while IFS= read -r l; do echo "::error title=Android::$l"; done; fi' EXIT
+set -e
 VERSION="${VERSION:-1.4.0}"
 NDK_VERSION="${ANDROID_NDK_VERSION:-27.2.12479018}"
 
@@ -13,12 +16,21 @@ yes | "$SDKMANAGER" --licenses > /dev/null || true
 "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" "ndk;${NDK_VERSION}"
 export ANDROID_NDK_ROOT="$ANDROID_SDK_ROOT/ndk/${NDK_VERSION}"
 
+# El kit Android necesita el kit de escritorio como host (moc, rcc,
+# androiddeployqt viven ahí); --autodesktop lo instaló como hermano.
+if [ -d "$(dirname "$QT_ROOT_DIR")/gcc_64" ]; then
+    export QT_HOST_PATH="$(dirname "$QT_ROOT_DIR")/gcc_64"
+fi
+DEPLOYQT="$QT_ROOT_DIR/bin/androiddeployqt"
+[ -x "$DEPLOYQT" ] || DEPLOYQT="${QT_HOST_PATH:-$QT_ROOT_DIR}/bin/androiddeployqt"
+echo "QT_ROOT_DIR=$QT_ROOT_DIR QT_HOST_PATH=${QT_HOST_PATH:-} DEPLOYQT=$DEPLOYQT"
+
 mkdir -p build-android
 cd build-android
 "$QT_ROOT_DIR/bin/qmake" ../platforms/android/MultiDown.pro CONFIG+=release
 make -j"$(nproc)"
 make apk_install_target || true
-"$QT_ROOT_DIR/bin/androiddeployqt" \
+"$DEPLOYQT" \
     --input android-MultiDown-deployment-settings.json \
     --output android-build \
     --android-platform android-34 \

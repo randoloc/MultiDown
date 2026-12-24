@@ -57,3 +57,11 @@
   Muse y disparan la corrida), workflow fino que el propietario debe
   reemplazar una vez; el script de Windows emite las últimas líneas del
   log como anotaciones visibles si vuelve a fallar.
+- L6: Corrida #2 (9e6799a) falló: iconos OK; macOS cancelado sin runner
+  tras 15m (capacidad arm64, error interno de GitHub); Windows y Android
+  exit 2 sin causa visible (las anotaciones de Windows solo trajeron el
+  banner de nmake). Ajustes: anotaciones filtradas a líneas de error en
+  los tres scripts, /utf-8 para MSVC (literales con acentos/emojis) y
+  QT_HOST_PATH/androiddeployqt del kit de escritorio en Android. Si
+  macOS vuelve a quedarse sin runner, cambiar a macos-15-intel (línea
+  del workflow, propietario): compila universal igual y Node sale x64.

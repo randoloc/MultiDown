@@ -12,8 +12,18 @@ Pop-Location
 Get-Content build-windows.log
 if ($code -ne 0) {
     # Las anotaciones sí se ven sin iniciar sesión; el log completo no.
-    Get-Content build-windows.log -Tail 40 | ForEach-Object {
-        Write-Host "::error title=Compilación Windows::$_"
+    # Solo líneas de error: GitHub muestra como mucho 10 anotaciones.
+    $errores = Select-String -Path build-windows.log `
+        -Pattern 'error|fatal|U10[0-9][0-9]|LNK[0-9]+|C[0-9]{4}' |
+        Select-Object -First 8
+    if ($errores) {
+        $errores | ForEach-Object {
+            Write-Host "::error title=Compilación Windows::$($_.Line.Trim())"
+        }
+    } else {
+        Get-Content build-windows.log -Tail 8 | ForEach-Object {
+            Write-Host "::error title=Compilación Windows::$_"
+        }
     }
     exit $code
 }

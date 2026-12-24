@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="fondo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#181036"/>
+      <stop offset="1" stop-color="#083a40"/>
+    </linearGradient>
+    <linearGradient id="eme" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8b6cff"/>
+      <stop offset="1" stop-color="#4d9db5"/>
+    </linearGradient>
+  </defs>
+  <!-- MultiDown: la M cuyo vértice central se prolonga en flecha de descarga -->
+  <rect x="32" y="32" width="960" height="960" rx="215" fill="url(#fondo)"/>
+  <rect x="55" y="55" width="914" height="914" rx="195" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="3"/>
+  <rect x="261" y="292" width="108" height="440" rx="54" fill="#f5f5fa"/>
+  <rect x="655" y="292" width="108" height="440" rx="54" fill="#f5f5fa"/>
+  <path d="M315 307 L512 558 L709 307" fill="none" stroke="url(#eme)" stroke-width="108" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M512 512 L512 722" stroke="#1ed760" stroke-width="108" stroke-linecap="round"/>
+  <path d="M512 815 L415 682 L609 682 Z" fill="#1ed760"/>
+  <rect x="343" y="835" width="338" height="46" rx="23" fill="#f5f5fa"/>
+</svg>

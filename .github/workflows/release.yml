@@ -1,0 +1,248 @@
+name: Release MultiDown
+
+# Compila Windows, macOS y Android en runners nativos y publica los
+# binarios en la Release. El repo solo guarda texto (código + SVG), así
+# que los iconos binarios se generan aquí desde el SVG en cada corrida.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/release.yml"]
+
+permissions:
+  contents: write
+
+env:
+  QT_VERSION: "6.8.3"
+  VERSION: "1.4.0"
+
+jobs:
+  iconos:
+    name: Generar iconos desde el SVG
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Generar los 21 iconos
+        run: |
+          pip install --quiet pillow cairosvg
+          python3 scripts/generar-iconos.py
+          tar -czf iconos.tar.gz \
+            shared/assets/icon/multidown-*.png \
+            shared/assets/icon/multidown.ico \
+            shared/assets/icon/multidown.icns \
+            platforms/android/res \
+            platforms/ios/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iconos
+          path: iconos.tar.gz
+
+  windows:
+    name: Windows x64
+    needs: iconos
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: iconos
+      - name: Extraer iconos
+        run: tar -xzf iconos.tar.gz
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          cache: true
+      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Compilar
+        shell: cmd
+        run: |
+          mkdir build-windows
+          cd build-windows
+          qmake ..\platforms\windows\MultiDown.pro CONFIG+=release
+          nmake
+      - name: Empaquetar con Qt y el motor en tools
+        shell: pwsh
+        run: |
+          $dist = "dist\MultiDown-windows"
+          New-Item -ItemType Directory -Force "$dist\tools" | Out-Null
+          Copy-Item "build-windows\release\MultiDown.exe" $dist
+          windeployqt --release --qmldir shared\qml "$dist\MultiDown.exe"
+          Invoke-WebRequest "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" -OutFile "$dist\tools\yt-dlp.exe"
+          Invoke-WebRequest "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip" -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-extract
+          Get-ChildItem ffmpeg-extract -Recurse -Include ffmpeg.exe,ffprobe.exe |
+            ForEach-Object { Copy-Item $_.FullName "$dist\tools\" }
+          Copy-Item (Get-Command node).Source "$dist\tools\node.exe"
+          Get-ChildItem -Recurse $dist | Select-Object -ExpandProperty FullName
+          Compress-Archive -Path $dist -DestinationPath "MultiDown-v$env:VERSION-windows-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: MultiDown-v${{ env.VERSION }}-windows-x64.zip
+
+  macos:
+    name: macOS universal
+    needs: iconos
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: iconos
+      - name: Extraer iconos
+        run: tar -xzf iconos.tar.gz
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: mac
+          target: desktop
+          arch: clang_64
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Compilar universal (Intel + Apple Silicon, Monterey+)
+        run: |
+          mkdir build-macos
+          cd build-macos
+          qmake ../platforms/macos/MultiDown.pro CONFIG+=release \
+            QMAKE_APPLE_DEVICE_ARCHS="x86_64 arm64"
+          make -j3
+      - name: Empaquetar con Qt y el motor en Resources/tools
+        run: |
+          APP=build-macos/MultiDown.app
+          macdeployqt "$APP" -qmldir=shared/qml -verbose=1
+          mkdir -p "$APP/Contents/Resources/tools"
+          curl -L --fail -o "$APP/Contents/Resources/tools/yt-dlp" \
+            https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos
+          curl -L --fail -o "$APP/Contents/Resources/tools/ffmpeg" \
+            https://github.com/eugeneware/ffmpeg-static/releases/latest/download/ffmpeg-darwin-x64
+          curl -L --fail -o "$APP/Contents/Resources/tools/ffprobe" \
+            https://github.com/eugeneware/ffprobe-static/releases/latest/download/ffprobe-darwin-x64
+          cp "$(command -v node)" "$APP/Contents/Resources/tools/node"
+          chmod +x "$APP/Contents/Resources/tools/"*
+          # Firma ad-hoc: sin ella macOS en Apple Silicon ni abre la app.
+          # No sustituye la firma de Apple: Gatekeeper seguirá avisando.
+          codesign --force --deep --sign - "$APP"
+          find "$APP/Contents/Resources/tools" -type f -exec ls -lh {} \;
+          ditto -c -k --keepParent "$APP" "MultiDown-v${VERSION}-macos.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: MultiDown-v${{ env.VERSION }}-macos.zip
+
+  android:
+    name: Android arm64 (APK vista previa)
+    needs: iconos
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_NDK_VERSION: "27.2.12479018"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: iconos
+      - name: Extraer iconos
+        run: tar -xzf iconos.tar.gz
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: linux
+          target: android
+          arch: android_arm64_v8a
+          extra: --autodesktop
+          cache: true
+      - name: SDK y NDK para Qt 6.8
+        run: |
+          SDKMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" \
+            "ndk;${ANDROID_NDK_VERSION}"
+          echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
+      - name: Compilar APK
+        run: |
+          mkdir build-android
+          cd build-android
+          "$QT_ROOT_DIR/bin/qmake" ../platforms/android/MultiDown.pro CONFIG+=release
+          make -j"$(nproc)"
+          make apk_install_target || true
+          "$QT_ROOT_DIR/bin/androiddeployqt" \
+            --input android-MultiDown-deployment-settings.json \
+            --output android-build \
+            --android-platform android-34 \
+            --jdk "$JAVA_HOME" \
+            --gradle --release
+          find android-build -name "*.apk" -print
+      - name: Firmar con clave de depuración para que se pueda instalar
+        run: |
+          APK=$(find build-android/android-build -name "*.apk" | head -n 1)
+          test -n "$APK"
+          keytool -genkeypair -keystore debug.keystore -alias androiddebugkey \
+            -storepass android -keypass android -keyalg RSA -keysize 2048 \
+            -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          BT="$ANDROID_SDK_ROOT/build-tools/34.0.0"
+          "$BT/zipalign" -f 4 "$APK" aligned.apk
+          "$BT/apksigner" sign --ks debug.keystore --ks-pass pass:android \
+            --out "MultiDown-v${VERSION}-android-arm64-preview.apk" aligned.apk
+          "$BT/apksigner" verify --print-certs \
+            "MultiDown-v${VERSION}-android-arm64-preview.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: MultiDown-v${{ env.VERSION }}-android-arm64-preview.apk
+
+  release:
+    name: Publicar Release
+    needs: [windows, macos, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+          pattern: "{windows,macos,android}"
+      - name: Listar ficheros de la Release
+        run: ls -lh dist
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          name: MultiDown v${{ env.VERSION }}
+          fail_on_unmatched_files: true
+          files: dist/*
+          body: |
+            Primera Release compilada de MultiDown: núcleo compartido
+            Qt 6/QML con variantes para Windows, macOS y Android.
+
+            ## Descargas
+
+            - **Windows x64** (`-windows-x64.zip`): descomprime y ejecuta
+              `MultiDown.exe`. Incluye Qt y el motor (yt-dlp, FFmpeg,
+              Node 22) en `tools\`. Sin firma: SmartScreen avisará la
+              primera vez (Más información → Ejecutar de todas formas).
+            - **macOS** (`-macos.zip`): app universal Intel + Apple
+              Silicon para Monterey en adelante, con el motor dentro.
+              Sin firma de Apple: ábrela la primera vez con clic derecho
+              → Abrir. Con cookies de Safari, concede Acceso total al
+              disco a MultiDown.app.
+            - **Android arm64** (`-android-arm64-preview.apk`): vista
+              previa firmada con clave de depuración. Instala y abre la
+              interfaz, pero el motor nativo de descarga (yt-dlp,
+              FFmpeg, Node arm64) aún no está empaquetado: todavía no
+              descarga. No la uses como versión funcional.
+
+            El código fuente y las guías por plataforma están en el
+            repositorio. Descarga contenido tuyo, libre o que tengas
+            derecho a guardar.

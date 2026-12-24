@@ -40,3 +40,20 @@
 - L1: "Quiero q instales en tu workspace lo necesario para q compiles una versión Windows, una macOS  , otra .apk, para q logres darme estos ficheros y también los agregues al repo en un apartado Release"
 - L2: Exploración hecha; ruta propuesta GitHub Actions, esperando el
   visto bueno de Randolo sobre ruta, falta de firma y APK sin motor.
+- L3: Workflow escrito y validado (YAML OK). La subida por la conexión
+  de Muse fue rechazada por GitHub (403) solo al incluir
+  `.github/workflows/release.yml`: la integración no tiene permiso de
+  workflows. El mismo envío sin ese fichero sí entró (commit 03f7e30).
+  Falta que Randolo añada el workflow como propietario; ese commit
+  dispara la compilación y la Release.
+- L4: Randolo añadió el workflow como propietario (commit 4e7574d,
+  2026-12-24). Corrida de GitHub Actions en curso; vigilando jobs
+  iconos/Windows/macOS/Android/Release.
+- L5: Corrida #1 (4e7574d) falló en 1m51s: iconos OK; macOS cancelado
+  porque macos-14 fue retirado el 2026-11-02 (pasa a macos-15); Android
+  falló instalando Qt porque desde Qt 6.7 el kit va bajo host all_os;
+  Windows falló compilando (exit 2, log no público). Refactor: lógica a
+  scripts/ci-windows.ps1, ci-macos.sh y ci-android.sh (subibles por
+  Muse y disparan la corrida), workflow fino que el propietario debe
+  reemplazar una vez; el script de Windows emite las últimas líneas del
+  log como anotaciones visibles si vuelve a fallar.

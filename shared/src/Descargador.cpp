@@ -75,7 +75,9 @@ Descargador::Tipo Descargador::clasificarTipo(const QString &url) const
                                                        : Tipo::SpotifyLista;
     if (u.contains(QLatin1String("youtube.com"), Qt::CaseInsensitive)
         || u.contains(QLatin1String("youtu.be"), Qt::CaseInsensitive)) {
-        const QUrlQuery consulta(QUrl(u));
+        // Llaves a propósito: con paréntesis, MSVC y Clang lo leen como
+        // declaración de función (most vexing parse) y no compila.
+        const QUrlQuery consulta{QUrl(u)};
         return consulta.hasQueryItem(QStringLiteral("list"))
             ? Tipo::YoutubePlaylist : Tipo::YoutubeVideo;
     }

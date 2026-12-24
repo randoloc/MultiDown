@@ -65,3 +65,9 @@
   QT_HOST_PATH/androiddeployqt del kit de escritorio en Android. Si
   macOS vuelve a quedarse sin runner, cambiar a macos-15-intel (línea
   del workflow, propietario): compila universal igual y Node sale x64.
+- L7: Corrida #3 (94196ae): causa raíz de Windows y Android encontrada,
+  Descargador.cpp:78 most vexing parse (QUrlQuery consulta(QUrl(u)) se
+  lee como función en MSVC/Clang; error C2228). Corregido con llaves.
+  macOS cancelado otra vez sin runner arm64 (15m): toca macos-15-intel
+  en el workflow (propietario). Anotaciones de Windows afinadas y trap
+  de Android/macOS con espera para que tee vacíe el log.

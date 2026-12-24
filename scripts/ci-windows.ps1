@@ -14,7 +14,7 @@ if ($code -ne 0) {
     # Las anotaciones sí se ven sin iniciar sesión; el log completo no.
     # Solo líneas de error: GitHub muestra como mucho 10 anotaciones.
     $errores = Select-String -Path build-windows.log `
-        -Pattern 'error|fatal|U10[0-9][0-9]|LNK[0-9]+|C[0-9]{4}' |
+        -Pattern 'error C[0-9]+|fatal error|LNK[0-9]+' |
         Select-Object -First 8
     if ($errores) {
         $errores | ForEach-Object {

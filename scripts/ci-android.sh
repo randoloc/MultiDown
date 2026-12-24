@@ -6,7 +6,7 @@
 # .github/workflows, que exige al propietario del repo.
 set -uo pipefail
 exec > >(tee ci-android.log) 2>&1
-trap 'code=$?; if [ $code -ne 0 ]; then grep -iE "error|failed|exception|not found|no such" ci-android.log | head -n 8 | while IFS= read -r l; do echo "::error title=Android::$l"; done; fi' EXIT
+trap 'code=$?; sleep 2; if [ $code -ne 0 ]; then grep -iE "error|failed|exception|not found|no such" ci-android.log | head -n 8 | while IFS= read -r l; do echo "::error title=Android::$l"; done; fi' EXIT
 set -e
 VERSION="${VERSION:-1.4.0}"
 NDK_VERSION="${ANDROID_NDK_VERSION:-27.2.12479018}"
